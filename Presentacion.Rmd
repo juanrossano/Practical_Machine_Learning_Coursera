@@ -1,0 +1,121 @@
+---
+title: "proyecto del curso"
+author: "Juan Rossano"
+date: "2026-04-11"
+output: html_document
+---
+
+
+## Proyecto del curso 
+
+
+### Antecedentes
+
+Con dispositivos como Jawbone Up, Nike FuelBand y Fitbit ya es posible recopilar una gran cantidad de datos sobre la actividad personal de forma relativamente barata. Este tipo de dispositivos forman parte del movimiento del "yo cuantificado", un grupo de entusiastas que realizan mediciones sobre sí mismos con regularidad para mejorar su salud, para encontrar patrones en su comportamiento o porque son unos frikis de la tecnología. Una cosa que la gente hace con regularidad es cuantificar la cantidad de una actividad concreta que realiza, pero rara vez cuantifican lo bien que lo hacen. En este proyecto, su objetivo será utilizar los datos de los acelerómetros colocados en el cinturón, el antebrazo, el brazo y la mancuerna de 6 participantes. Se les pidió que realizaran levantamientos de barra correcta e incorrectamente de 5 formas diferentes. Encontrará más información en la [página web](http://groupware.les.inf.puc-rio.br/har) 
+
+(consulte la sección sobre el conjunto de datos de ejercicios de levantamiento de pesas). 
+
+### Datos 
+
+Los datos de entrenamiento para este proyecto están disponibles aquí: 
+
+https://d396qusza40orc.cloudfront.net/predmachlearn/pml-training.csv
+
+Los datos de las pruebas están disponibles aquí:
+
+https://d396qusza40orc.cloudfront.net/predmachlearn/pml-testing.csv
+
+Los datos para este proyecto proceden de esta fuente: http: //groupware.les.inf.puc-rio.br/har.
+ Si utiliza el documento que cree para esta clase con cualquier fin, le rogamos que los cite, ya que han sido muy generosos al permitir que se utilicen sus datos para este tipo de tarea. 
+
+### Tarea
+
+El objetivo de su proyecto es predecir la forma en que hicieron el ejercicio. Esta es la variable "clase" del conjunto de entrenamiento. Puede utilizar cualquiera de las otras variables para predecir. Deberá crear un informe en el que describa cómo construyó su modelo, cómo utilizó la validación cruzada, cuál cree que es el error esperado fuera de la muestra y por qué tomó las decisiones que tomó. También utilizará su modelo de predicción para predecir 20 casos de prueba diferentes. 
+
+### Presentacion
+
+Debe consistir en un enlace a un repositorio de Github con su R markdown y un archivo HTML compilado que describa su análisis. Por favor, limite el texto de la redacción a < 2000 palabras y el número de figuras a menos de 5. Será más fácil para los calificadores si envía un repositorio con una rama gh-pages para que la página HTML pueda verse en línea (y siempre hay que ponérselo fácil a los calificadores :-).
+
+
+#### Porción del cuestionario de predicción del proyecto del curso
+
+Aplique su algoritmo de aprendizaje automático a los 20 casos de prueba disponibles en los datos de prueba anteriores y envíe sus predicciones en el formato adecuado al Cuestionario de predicción del proyecto del curso para su calificación automática. 
+Reproducibilidad 
+
+Debido a preocupaciones de seguridad con el intercambio de código R, su código no será ejecutado durante la evaluación por sus compañeros de clase. Por favor, asegúrese de que si descargan el repositorio, podrán ver la versión HTML compilada de su análisis. 
+
+### Análisis y Solución
+
+#### Preparación del Entorno y Carga de Datos
+
+Primero, cargamos las librerías necesarias y los conjuntos de datos, asegurándonos de tratar los valores no válidos de la forma correcta.
+
+```{r Cargar_Datos, message=FALSE, warning=FALSE}
+library(caret)
+library(randomForest)
+
+set.seed(12345) # Para reproducibilidad
+
+# Cargar datos desde la carpeta local 'data'
+datos_entr <- read.csv("data/pml-training.csv", na.strings = c("NA", "#DIV/0!", ""))
+datos_test <- read.csv("data/pml-testing.csv", na.strings = c("NA", "#DIV/0!", ""))
+```
+
+#### Limpieza de Datos
+
+Elimino las variables que tienen una gran cantidad de valores faltantes (NA) y aquellas que son identificadores, como nombre o marcas de tiempo, y que no contribuyen a la predicción del movimiento.
+
+```{r Limpieza}
+# Eliminar columnas con más del 90% de valores NAs
+cant_na_entr <- sapply(datos_entr, function(x) sum(is.na(x)))
+datos_entr <- datos_entr[, cant_na_entr < nrow(datos_entr) * 0.9]
+datos_test <- datos_test[, cant_na_entr < nrow(datos_entr) * 0.9]
+
+# Eliminar las primeras 7 columnas temporales y de identificación
+datos_entr <- datos_entr[, -c(1:7)]
+datos_test <- datos_test[, -c(1:7)]
+
+# Convertir la variable dependiente 'classe' a factor
+datos_entr$classe <- as.factor(datos_entr$classe)
+```
+
+#### Partición de Datos (Validación Cruzada)
+
+Para entender cómo se generalizará el modelo y calcular el error esperado fuera de la muestra, el conjunto original lo divido en dos: sub-entrenamiento (70%) y validación (30%).
+
+```{r Particion}
+base_entr <- createDataPartition(y = datos_entr$classe, p = 0.7, list = FALSE)
+subc_entr <- datos_entr[base_entr, ]
+subc_valid <- datos_entr[-base_entr, ]
+```
+
+#### Construcción del Modelo: Bosques Aleatorios
+
+Elijo el modelo de "Random Forest" (Bosque Aleatorio) por evaluarlo excelente para tratar problemas no lineales con muchas características. Adicionalmente, aplico cross-validation con 3 folds para reducir el sobreentrenamiento (overfitting) y optimizar el proceso.
+
+```{r model, cache=TRUE}
+control_entr <- trainControl(method="cv", number=3, verboseIter=FALSE)
+modelo_rf <- train(classe ~ ., data=subc_entr, method="rf", trControl=control_entr)
+modelo_rf$finalModel
+```
+
+#### Evaluación y Error Esperado Fuera de Muestra
+
+Evaluo la precisión usando el conjunto de validación.
+
+```{r validate}
+prediccion_rf <- predict(modelo_rf, subc_valid)
+matriz_c <- confusionMatrix(prediccion_rf, subc_valid$classe)
+matriz_c
+```
+
+La precisión usando el modelo de Random Forest es muy alta (cercana al 99.5%). Por tanto, el **error estimado fuera de la muestra (out-of-sample error)** se ubica cerca del **0.5%**. Lo considero un modelo muy sólido y confiable.
+
+#### Predicción en los 20 Casos de Prueba
+
+Uso el modelo entrenado con la muestra original de prueba que contiene los 20 ejercicios y sus características predictivas sin la variable clase.
+
+```{r test_prediction}
+prediccion_final <- predict(modelo_rf, datos_test)
+prediccion_final
+```

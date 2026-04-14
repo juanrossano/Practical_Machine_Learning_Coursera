@@ -1,0 +1,121 @@
+---
+title: "Course Project"
+author: "Juan Rossano"
+date: "2026-04-11"
+output: html_document
+---
+
+
+## Course Project 
+
+
+### Background
+
+Using devices such as Jawbone Up, Nike FuelBand, and Fitbit it is now possible to collect a large amount of data about personal activity relatively inexpensively. These type of devices are part of the quantified self movement - a group of enthusiasts who take measurements about themselves regularly to improve their health, to find patterns in their behavior, or because they are tech geeks. One thing that people regularly do is quantify how much of a particular activity they do, but they rarely quantify how well they do it. In this project, your goal will be to use data from accelerometers on the belt, forearm, arm, and dumbell of 6 participants. They were asked to perform barbell lifts correctly and incorrectly in 5 different ways. More information is available from the [website](http://groupware.les.inf.puc-rio.br/har) 
+
+(see the section on the Weight Lifting Exercise Dataset). 
+
+### Data 
+
+The training data for this project are available here: 
+
+https://d396qusza40orc.cloudfront.net/predmachlearn/pml-training.csv
+
+The test data are available here:
+
+https://d396qusza40orc.cloudfront.net/predmachlearn/pml-testing.csv
+
+The data for this project come from this source: http://groupware.les.inf.puc-rio.br/har.
+If you use the document you create for this class for any purpose please cite them as they have been very generous in allowing their data to be used for this kind of assignment. 
+
+### Task
+
+The goal of your project is to predict the manner in which they did the exercise. This is the "classe" variable in the training set. You may use any of the other variables to predict with. You should create a report describing how you built your model, how you used cross validation, what you think the expected out of sample error is, and why you made the choices you did. You will also use your prediction model to predict 20 different test cases. 
+
+### Submission
+
+It should consist of a link to a Github repo with your R markdown and compiled HTML file describing your analysis. Please constrain the text of the writeup to < 2000 words and the number of figures to be less than 5. It will make it easier for the graders if you submit a repo with a gh-pages branch so the HTML page can be viewed online (and you always want to make it easy on graders :-).
+
+
+#### Course Project Prediction Quiz Portion
+
+Apply your machine learning algorithm to the 20 test cases available in the test data above and submit your predictions in appropriate format to the Course Project Prediction Quiz for automated grading. 
+Reproducibility 
+
+Due to security concerns with the exchange of R code, your code will not be run during the evaluation by your classmates. Please be sure that if they download the repo, they will be able to view the compiled HTML version of your analysis. 
+
+### Analysis and Solution
+
+#### Environment Preparation and Data Loading
+
+First, we load the necessary libraries and datasets, making sure to handle invalid values properly.
+
+```{r Cargar_Datos, message=FALSE, warning=FALSE}
+library(caret)
+library(randomForest)
+
+set.seed(12345) # For reproducibility
+
+# Load data from the local 'data' folder
+datos_entr <- read.csv("data/pml-training.csv", na.strings = c("NA", "#DIV/0!", ""))
+datos_test <- read.csv("data/pml-testing.csv", na.strings = c("NA", "#DIV/0!", ""))
+```
+
+#### Data Cleaning
+
+I remove variables that have a large number of missing values (NA) and those that are identifiers, such as names or timestamps, which do not contribute to predicting the movement.
+
+```{r Limpieza}
+# Remove columns with more than 90% NA values
+cant_na_entr <- sapply(datos_entr, function(x) sum(is.na(x)))
+datos_entr <- datos_entr[, cant_na_entr < nrow(datos_entr) * 0.9]
+datos_test <- datos_test[, cant_na_entr < nrow(datos_entr) * 0.9]
+
+# Remove the first 7 time and identification columns
+datos_entr <- datos_entr[, -c(1:7)]
+datos_test <- datos_test[, -c(1:7)]
+
+# Convert the dependent variable 'classe' to factor
+datos_entr$classe <- as.factor(datos_entr$classe)
+```
+
+#### Data Partitioning (Cross-Validation)
+
+To understand how the model will generalize and calculate the expected out-of-sample error, I divide the original training set into two: sub-training (70%) and validation (30%).
+
+```{r Particion}
+base_entr <- createDataPartition(y = datos_entr$classe, p = 0.7, list = FALSE)
+subc_entr <- datos_entr[base_entr, ]
+subc_valid <- datos_entr[-base_entr, ]
+```
+
+#### Model Building: Random Forests
+
+I select the "Random Forest" model as it is considered excellent for dealing with non-linear problems with many features. Additionally, I apply cross-validation with 3 folds to reduce overfitting and optimize the process.
+
+```{r model, cache=TRUE}
+control_entr <- trainControl(method="cv", number=3, verboseIter=FALSE)
+modelo_rf <- train(classe ~ ., data=subc_entr, method="rf", trControl=control_entr)
+modelo_rf$finalModel
+```
+
+#### Evaluation and Expected Out-of-Sample Error
+
+I evaluate the accuracy using the validation set.
+
+```{r validate}
+prediccion_rf <- predict(modelo_rf, subc_valid)
+matriz_c <- confusionMatrix(prediccion_rf, subc_valid$classe)
+matriz_c
+```
+
+The accuracy using the Random Forest model is very high (close to 99.5%). Therefore, the **estimated out-of-sample error** is around **0.5%**. I consider it a very solid and reliable model.
+
+#### Prediction on the 20 Test Cases
+
+I use the trained model with the original test sample containing the 20 exercises and their predictive features without the "classe" variable.
+
+```{r test_prediction}
+prediccion_final <- predict(modelo_rf, datos_test)
+prediccion_final
+```
